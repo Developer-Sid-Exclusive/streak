@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Streak Tracker Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @keyframes flame {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-5px) scale(1.05); }
+        }
+        .flame-animate {
+            animation: flame 1s ease-in-out infinite;
+        }
+        @keyframes pop {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: pop 0.5s ease-out;
+        }
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(249, 115, 22, 0.5); }
+            50% { box-shadow: 0 0 40px rgba(249, 115, 22, 0.8); }
+        }
+        .glow-animate {
+            animation: glow 2s ease-in-out infinite;
+        }
+        @keyframes confetti {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(1000px) rotate(720deg); opacity: 0; }
+        }
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            animation: confetti 3s ease-out forwards;
+            z-index: 1000;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .slide-in {
+            animation: slideIn 0.5s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 min-h-screen text-white">
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg hidden slide-in z-50">
+        <span id="toastMessage"></span>
+    </div>
+
+    <div class="container mx-auto px-4 py-8 max-w-6xl">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-5xl font-bold mb-2 bg-gradient-to-r from-orange-400 to-pink-600 text-transparent bg-clip-text">
+                🔥 Streak Tracker Pro
+            </h1>
+            <p class="text-slate-300">Build habits that last!</p>
+            <div class="mt-4">
+                <input type="text" id="habitName" placeholder="What habit are you tracking?" 
+                    class="bg-white/10 border border-white/20 rounded-full px-6 py-2 text-center text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500">
+            </div>
+        </div>
+
+        <!-- Main Stats Grid -->
+        <div class="grid md:grid-cols-4 gap-4 mb-8">
+            <!-- Current Streak -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 shadow-xl text-center">
+                <div class="text-5xl mb-3 flame-animate">🔥</div>
+                <div class="text-4xl font-bold mb-1" id="currentStreak">0</div>
+                <div class="text-xs text-slate-300">Current Streak</div>
+            </div>
+
+            <!-- Best Streak -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-yellow-500/30 shadow-xl text-center glow-animate">
+                <div class="text-5xl mb-3">👑</div>
+                <div class="text-4xl font-bold mb-1 text-yellow-400" id="bestStreak">0</div>
+                <div class="text-xs text-slate-300">Best Streak</div>
+            </div>
+
+            <!-- Total Days -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 shadow-xl text-center">
+                <div class="text-5xl mb-3">📅</div>
+                <div class="text-4xl font-bold mb-1" id="totalDays">0</div>
+                <div class="text-xs text-slate-300">Total Days</div>
+            </div>
+
+            <!-- Completion Rate -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 shadow-xl text-center">
+                <div class="text-5xl mb-3">📊</div>
+                <div class="text-4xl font-bold mb-1" id="completionRate">0%</div>
+                <div class="text-xs text-slate-300">Success Rate</div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 mb-8 border border-white/20 shadow-2xl">
+            <div class="flex flex-wrap justify-center gap-4">
+                <button id="markComplete" class="bg-gradient-to-r from-orange-500 to-pink-600 hover:from-orange-600 hover:to-pink-700 text-white font-bold py-3 px-8 rounded-full text-lg transition-all transform hover:scale-105 shadow-lg">
+                    ✓ Complete Today
+                </button>
+                <button id="undoBtn" class="bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-400 border border-yellow-500/50 font-semibold py-3 px-8 rounded-full transition-all">
+                    ↶ Undo Today
+                </button>
+                <button id="freezeDayBtn" class="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border border-blue-500/50 font-semibold py-3 px-8 rounded-full transition-all">
+                    ❄️ Freeze Day
+                </button>
+            </div>
+            <div id="statusMessage" class="mt-4 text-center text-sm text-slate-300"></div>
+        </div>
+
+        <!-- Calendar and Stats Grid -->
+        <div class="grid md:grid-cols-2 gap-8 mb-8">
+            <!-- Calendar View -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 border border-white/20 shadow-2xl">
+                <h2 class="text-2xl font-bold mb-4 text-center">Last 30 Days</h2>
+                <div id="calendar" class="grid grid-cols-10 gap-2 mb-4"></div>
+                <div class="flex flex-wrap justify-center gap-4 text-xs">
+                    <div class="flex items-center gap-2">
+                        <div class="w-6 h-6 bg-green-500 rounded"></div>
+                        <span>Complete</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-6 h-6 bg-slate-600 rounded"></div>
+                        <span>Missed</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-6 h-6 bg-blue-400 rounded"></div>
+                        <span>Frozen</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-6 h-6 bg-slate-700 rounded ring-2 ring-orange-500"></div>
+                        <span>Today</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress Chart -->
+            <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 border border-white/20 shadow-2xl">
+                <h2 class="text-2xl font-bold mb-4 text-center">Weekly Progress</h2>
+                <canvas id="progressChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Milestones -->
+        <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 mb-8 border border-white/20 shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4 text-center">🏆 Milestones</h2>
+            <div id="milestones" class="grid grid-cols-2 md:grid-cols-5 gap-4"></div>
+        </div>
+
+        <!-- Notes Section -->
+        <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 mb-8 border border-white/20 shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4 text-center">📝 Today's Note</h2>
+            <textarea id="dailyNote" placeholder="How did today go? Any reflections?" 
+                class="w-full bg-white/5 border border-white/20 rounded-xl px-4 py-3 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none h-24"></textarea>
+            <button id="saveNote" class="mt-3 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 border border-purple-500/50 font-semibold py-2 px-6 rounded-full transition-all">
+                Save Note
+            </button>
+        </div>
+
+        <!-- Export & Reset -->
+        <div class="flex flex-wrap justify-center gap-4">
+            <button id="exportBtn" class="bg-green-500/20 hover:bg-green-500/30 text-green-400 border border-green-500/50 font-semibold py-2 px-6 rounded-full transition-all">
+                📥 Export Data
+            </button>
+            <button id="importBtn" class="bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 border border-blue-500/50 font-semibold py-2 px-6 rounded-full transition-all">
+                📤 Import Data
+            </button>
+            <button id="resetBtn" class="bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/50 font-semibold py-2 px-6 rounded-full transition-all">
+                🔄 Reset All
+            </button>
+        </div>
+        <input type="file" id="importFile" accept=".json" class="hidden">
+    </div>
+
+    <script>
+        const data = {
+            habitName: 'Daily Habit',
+            currentStreak: 0,
+            bestStreak: 0,
+            totalDays: 0,
+            completedDates: [],
+            frozenDates: [],
+            lastCompletedDate: null,
+            notes: {},
+            startDate: new Date().toISOString().split('T')[0]
+        };
+
+        let chart = null;
+
+        function loadData() {
+            const saved = localStorage.getItem('streakData');
+            if (saved) {
+                Object.assign(data, JSON.parse(saved));
+            }
+            document.getElementById('habitName').value = data.habitName;
+            updateDisplay();
+            renderCalendar();
+            updateChart();
+            renderMilestones();
+            loadTodayNote();
+        }
+
+        function saveData() {
+            localStorage.setItem('streakData', JSON.stringify(data));
+        }
+
+        function getTodayString() {
+            return new Date().toISOString().split('T')[0];
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toast.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg slide-in z-50 ${type === 'success' ? 'bg-green-500' : 'bg-red-500'} text-white`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * window.innerWidth + 'px';
+                confetti.style.top = '-10px';
+                confetti.style.backgroundColor = ['#ff6b6b', '#ffd93d', '#6bcf7f', '#4ecdc4', '#a78bfa'][Math.floor(Math.random() * 5)];
+                confetti.style.animationDelay = Math.random() * 0.5 + 's';
+                document.body.appendChild(confetti);
+                setTimeout(() => confetti.remove(), 3000);
+            }
+        }
+
+        function calculateCompletionRate() {
+            const startDate = new Date(data.startDate);
+            const today = new Date();
+            const daysSinceStart = Math.floor((today - startDate) / (1000 * 60 * 60 * 24)) + 1;
+            const completedDays = data.completedDates.length;
+            return daysSinceStart > 0 ? Math.round((completedDays / daysSinceStart) * 100) : 0;
+        }
+
+        function updateDisplay() {
+            document.getElementById('currentStreak').textContent = data.currentStreak;
+            document.getElementById('bestStreak').textContent = data.bestStreak;
+            document.getElementById('totalDays').textContent = data.totalDays;
+            document.getElementById('completionRate').textContent = calculateCompletionRate() + '%';
+            
+            const today = getTodayString();
+            const isFrozen = data.frozenDates.includes(today);
+            
+            if (data.lastCompletedDate === today) {
+                document.getElementById('statusMessage').textContent = '✓ Completed today!';
+                document.getElementById('markComplete').disabled = true;
+                document.getElementById('markComplete').classList.add('opacity-50', 'cursor-not-allowed');
+                document.getElementById('undoBtn').disabled = false;
+                document.getElementById('undoBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+            } else if (isFrozen) {
+                document.getElementById('statusMessage').textContent = '❄️ Day frozen - streak protected!';
+                document.getElementById('markComplete').disabled = true;
+                document.getElementById('markComplete').classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                document.getElementById('statusMessage').textContent = '';
+                document.getElementById('markComplete').disabled = false;
+                document.getElementById('markComplete').classList.remove('opacity-50', 'cursor-not-allowed');
+                document.getElementById('undoBtn').disabled = true;
+                document.getElementById('undoBtn').classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function markComplete() {
+            const today = getTodayString();
+            
+            if (data.lastCompletedDate === today || data.frozenDates.includes(today)) {
+                return;
+            }
+
+            const yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayString = yesterday.toISOString().split('T')[0];
+
+            const wasYesterdayFrozen = data.frozenDates.includes(yesterdayString);
+            
+            if (data.lastCompletedDate === yesterdayString || wasYesterdayFrozen) {
+                data.currentStreak++;
+            } else if (data.lastCompletedDate === null || data.completedDates.length === 0) {
+                data.currentStreak = 1;
+            } else {
+                data.currentStreak = 1;
+            }
+
+            data.completedDates.push(today);
+            data.lastCompletedDate = today;
+            data.totalDays++;
+
+            let newRecord = false;
+            if (data.currentStreak > data.bestStreak) {
+                data.bestStreak = data.currentStreak;
+                newRecord = true;
+            }
+
+            saveData();
+            updateDisplay();
+            renderCalendar();
+            updateChart();
+            renderMilestones();
+            
+            if (newRecord) {
+                showToast('🎉 New Best Streak!');
+                createConfetti();
+            } else {
+                showToast('Great job! Keep it up!');
+            }
+        }
+
+        function undoToday() {
+            const today = getTodayString();
+            
+            if (data.lastCompletedDate !== today) {
+                return;
+            }
+
+            const index = data.completedDates.indexOf(today);
+            if (index > -1) {
+                data.completedDates.splice(index, 1);
+            }
+
+            data.totalDays--;
+            data.currentStreak = Math.max(0, data.currentStreak - 1);
+            data.lastCompletedDate = data.completedDates.length > 0 ? 
+                data.completedDates[data.completedDates.length - 1] : null;
+
+            saveData();
+            updateDisplay();
+            renderCalendar();
+            updateChart();
+            renderMilestones();
+            showToast('Today undone', 'error');
+        }
+
+        function freezeDay() {
+            const today = getTodayString();
+            
+            if (data.frozenDates.includes(today)) {
+                showToast('Day already frozen!', 'error');
+                return;
+            }
+
+            data.frozenDates.push(today);
+            saveData();
+            updateDisplay();
+            renderCalendar();
+            showToast('❄️ Day frozen - your streak is safe!');
+        }
+
+        function renderCalendar() {
+            const calendar = document.getElementById('calendar');
+            calendar.innerHTML = '';
+            
+            const today = new Date();
+            for (let i = 29; i >= 0; i--) {
+                const date = new Date(today);
+                date.setDate(date.getDate() - i);
+                const dateString = date.toISOString().split('T')[0];
+                
+                const dayDiv = document.createElement('div');
+                dayDiv.className = 'w-full aspect-square rounded flex items-center justify-center text-xs font-semibold transition-transform hover:scale-110 cursor-pointer';
+                
+                const isToday = dateString === getTodayString();
+                const isCompleted = data.completedDates.includes(dateString);
+                const isFrozen = data.frozenDates.includes(dateString);
+                
+                if (isCompleted) {
+                    dayDiv.classList.add('bg-green-500');
+                } else if (isFrozen) {
+                    dayDiv.classList.add('bg-blue-400');
+                } else if (isToday) {
+                    dayDiv.classList.add('bg-slate-700', 'ring-2', 'ring-orange-500');
+                } else {
+                    dayDiv.classList.add('bg-slate-600');
+                }
+                
+                dayDiv.textContent = date.getDate();
+                dayDiv.title = dateString;
+                calendar.appendChild(dayDiv);
+            }
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            
+            const last7Days = [];
+            const completions = [];
+            
+            for (let i = 6; i >= 0; i--) {
+                const date = new Date();
+                date.setDate(date.getDate() - i);
+                const dateString = date.toISOString().split('T')[0];
+                const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
+                
+                last7Days.push(dayName);
+                completions.push(data.completedDates.includes(dateString) ? 1 : 0);
+            }
+
+            if (chart) chart.destroy();
+
+            chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: last7Days,
+                    datasets: [{
+                        label: 'Completed',
+                        data: completions,
+                        backgroundColor: completions.map(c => c === 1 ? 'rgba(34, 197, 94, 0.8)' : 'rgba(71, 85, 105, 0.5)'),
+                        borderColor: completions.map(c => c === 1 ? 'rgba(34, 197, 94, 1)' : 'rgba(71, 85, 105, 0.8)'),
+                        borderWidth: 2,
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 1,
+                            ticks: { 
+                                stepSize: 1,
+                                color: 'rgba(255, 255, 255, 0.7)'
+                            },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        x: {
+                            ticks: { color: 'rgba(255, 255, 255, 0.7)' },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderMilestones() {
+            const milestones = [
+                { days: 7, emoji: '🌱', name: '1 Week' },
+                { days: 30, emoji: '🌿', name: '1 Month' },
+                { days: 100, emoji: '🌳', name: '100 Days' },
+                { days: 365, emoji: '🏆', name: '1 Year' },
+                { days: 1000, emoji: '👑', name: 'Legend' }
+            ];
+
+            const container = document.getElementById('milestones');
+            container.innerHTML = '';
+
+            milestones.forEach(milestone => {
+                const achieved = data.bestStreak >= milestone.days;
+                const div = document.createElement('div');
+                div.className = `text-center p-4 rounded-xl ${achieved ? 'bg-green-500/20 border-green-500' : 'bg-slate-700/20 border-slate-600'} border-2`;
+                div.innerHTML = `
+                    <div class="text-4xl mb-2 ${achieved ? '' : 'grayscale opacity-40'}">${milestone.emoji}</div>
+                    <div class="text-xs font-semibold">${milestone.name}</div>
+                    <div class="text-xs text-slate-400">${milestone.days} days</div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function loadTodayNote() {
+            const today = getTodayString();
+            document.getElementById('dailyNote').value = data.notes[today] || '';
+        }
+
+        function saveNote() {
+            const today = getTodayString();
+            const note = document.getElementById('dailyNote').value;
+            data.notes[today] = note;
+            saveData();
+            showToast('Note saved!');
+        }
+
+        function exportData() {
+            const dataStr = JSON.stringify(data, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `streak-data-${getTodayString()}.json`;
+            a.click();
+            showToast('Data exported!');
+        }
+
+        function importData() {
+            document.getElementById('importFile').click();
+        }
+
+        function handleImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const imported = JSON.parse(e.target.result);
+                        Object.assign(data, imported);
+                        saveData();
+                        loadData();
+                        showToast('Data imported successfully!');
+                    } catch (error) {
+                        showToast('Import failed - invalid file', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        function resetData() {
+            if (confirm('Are you sure? This will delete all your progress!')) {
+                localStorage.removeItem('streakData');
+                Object.assign(data, {
+                    habitName: 'Daily Habit',
+                    currentStreak: 0,
+                    bestStreak: 0,
+                    totalDays: 0,
+                    completedDates: [],
+                    frozenDates: [],
+                    lastCompletedDate: null,
+                    notes: {},
+                    startDate: getTodayString()
+                });
+                document.getElementById('habitName').value = data.habitName;
+                saveData();
+                loadData();
+                showToast('Data reset', 'error');
+            }
+        }
+
+        document.getElementById('habitName').addEventListener('change', (e) => {
+            data.habitName = e.target.value;
+            saveData();
+        });
+
+        document.getElementById('markComplete').addEventListener('click', markComplete);
+        document.getElementById('undoBtn').addEventListener('click', undoToday);
+        document.getElementById('freezeDayBtn').addEventListener('click', freezeDay);
+        document.getElementById('saveNote').addEventListener('click', saveNote);
+        document.getElementById('exportBtn').addEventListener('click', exportData);
+        document.getElementById('importBtn').addEventListener('click', importData);
+        document.getElementById('importFile').addEventListener('change', handleImport);
+        document.getElementById('resetBtn').addEventListener('click', resetData);
+
+        loadData();
+    </script>
+</body>
+</html>
